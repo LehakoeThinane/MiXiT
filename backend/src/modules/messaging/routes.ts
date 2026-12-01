@@ -48,8 +48,11 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
         const { signedUrl, publicUrl } = await createSignedChatMediaUrl(req.user.sub, filename);
         return { ok: true, signedUrl, publicUrl, mimeType };
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to prepare media upload';
-        return reply.code(500).send({ ok: false, message });
+        // Storage errors can include bucket names and URLs: log them, don't send them.
+        req.log.error({ err: error }, 'Chat media upload URL failed');
+        return reply
+          .code(503)
+          .send({ ok: false, code: 'media_unavailable', message: "Couldn't prepare the upload. Please try again." });
       }
     }
   );

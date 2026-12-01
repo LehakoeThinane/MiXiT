@@ -24,6 +24,7 @@ import { redis } from './shared/cache/redis.js';
 import { prisma } from './shared/db/prisma.js';
 import { requestIdMiddleware } from './shared/middleware/request-id.js';
 import { isUserBanned } from './shared/moderation/actions.js';
+import { addParamsSchema, errorHandler, notFoundHandler } from './shared/http/errors.js';
 import { initSocketServer, closeSocketServer } from './shared/realtime/socket.js';
 
 export function buildApp() {
@@ -34,6 +35,11 @@ export function buildApp() {
     bodyLimit: 1 * 1024 * 1024, // 1 MB — photos upload directly to Supabase Storage
     requestTimeout: 30_000,
   });
+
+  // Before any route is registered, so every route gets a params schema (brief 1.9).
+  app.addHook('onRoute', addParamsSchema);
+  app.setErrorHandler(errorHandler);
+  app.setNotFoundHandler(notFoundHandler);
 
   if (env.sentryDsn) {
     Sentry.setupFastifyErrorHandler(app);
