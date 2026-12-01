@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { prisma } from '../../shared/db/prisma.js';
 import { sendDirectMessage, toClientMessages } from '../../shared/messaging/direct-messages.js';
 import { listConversations } from '../../shared/messaging/conversations.js';
+import { canSeeDemoContent } from '../../shared/moderation/actions.js';
 import { getSocketServer } from '../../shared/realtime/socket.js';
 import { publicIdentity } from '../../shared/users/public-identity.js';
 import { createSignedChatMediaUrl } from '../../shared/storage/supabase-storage.js';
@@ -18,6 +19,7 @@ const peerSelect = {
   id: true,
   bannedAt: true,
   heldAt: true,
+  isDemo: true,
   profile: { select: { displayName: true, lastActive: true, showLastSeen: true } },
 } as const;
 
@@ -74,6 +76,7 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
       const { limit = 50, before, beforeId } = req.query;
       const result = await listConversations(req.user.sub, {
         limit,
+        includeDemo: canSeeDemoContent(req.user),
         cursor: before && beforeId ? { before: new Date(before), beforeId } : undefined,
       });
       return { ok: true, ...result };
@@ -154,7 +157,8 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
 
     // Who the chat is with, so the app never needs names in the URL.
     const peer = await prisma.user.findUnique({ where: { id: peerUserId }, select: peerSelect });
-    const peerIdentity = publicIdentity(peerUserId, peer && !peer.bannedAt && !peer.heldAt ? peer.profile : null);
+    const peerVisible = peer && !peer.bannedAt && !peer.heldAt && (!peer.isDemo || canSeeDemoContent(req.user));
+    const peerIdentity = publicIdentity(peerUserId, peerVisible ? peer.profile : null);
 
     return { ok: true, messages: await toClientMessages(messages), hasMore, peer: peerIdentity };
     }
