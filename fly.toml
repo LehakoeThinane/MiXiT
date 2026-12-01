@@ -5,6 +5,10 @@
 
 app = 'mixit'
 primary_region = 'jnb'
+# Graceful shutdown (brief 1.10): Fly defaults to SIGINT with 5 s before SIGKILL.
+# The API handles SIGTERM and force-exits after 10 s, so give it 15 s.
+kill_signal = 'SIGTERM'
+kill_timeout = '15s'
 
 [build]
   dockerfile = 'Dockerfile'

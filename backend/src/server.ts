@@ -6,7 +6,8 @@ import { buildApp } from './app.js';
 import { ensureRedisConnection } from './shared/cache/redis.js';
 import { env } from './shared/config/env.js';
 import { prisma } from './shared/db/prisma.js';
-import { startEventReminders } from './shared/events/reminders.js';
+import { startEventReminders, stopEventReminders } from './shared/events/reminders.js';
+import { createShutdown } from './shared/lifecycle/shutdown.js';
 import { ensureChatMediaBucket, ensureStorageBucket } from './shared/storage/supabase-storage.js';
 import { logger } from './shared/utils/logger.js';
 
@@ -43,8 +44,22 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
+// Must stay below fly.toml `kill_timeout` (15 s) so we exit before Fly SIGKILLs.
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+
 async function start() {
   const app = buildApp();
+
+  const shutdown = createShutdown({
+    close: () => app.close(),
+    stopBackgroundWork: stopEventReminders,
+    flush: () => Sentry.flush(2_000),
+    exit: (code) => process.exit(code),
+    log: logger,
+    timeoutMs: SHUTDOWN_TIMEOUT_MS,
+  });
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
 
   try {
     logger.info('Boot config', {
