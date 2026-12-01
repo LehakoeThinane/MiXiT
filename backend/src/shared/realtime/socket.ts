@@ -168,7 +168,21 @@ export function getSocketServer() {
   return io;
 }
 
+/**
+ * Disconnects every client and closes their transports. Runs before the HTTP
+ * server closes (Fastify `preClose`): open WebSockets would otherwise keep
+ * `server.close()` waiting forever. Clients reconnect on their own.
+ */
+export function disconnectAllSockets() {
+  if (!io) return;
+  io.disconnectSockets(true);
+  io.engine.close();
+}
+
 export async function closeSocketServer() {
+  disconnectAllSockets();
+  io?.removeAllListeners();
+  io = null;
   adapterPub?.disconnect();
   adapterSub?.disconnect();
   adapterPub = null;
