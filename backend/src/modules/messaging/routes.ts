@@ -2,8 +2,9 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import { prisma } from '../../shared/db/prisma.js';
 import { sendDirectMessage, toClientMessages } from '../../shared/messaging/direct-messages.js';
-import { getBlockedUserIds } from '../../shared/moderation/blocks.js';
+import { listConversations } from '../../shared/messaging/conversations.js';
 import { getSocketServer } from '../../shared/realtime/socket.js';
+import { publicIdentity } from '../../shared/users/public-identity.js';
 import { createSignedChatMediaUrl } from '../../shared/storage/supabase-storage.js';
 
 type SendMessageBody = {
@@ -13,12 +14,12 @@ type SendMessageBody = {
   mediaUrl?: string;
 };
 
-function formatPreview(type: string, content: string | null) {
-  if (type === 'voice') return 'Voice note';
-  if (type === 'image') return 'Photo';
-  if (content && content.trim().length > 0) return content.trim();
-  return 'Start the conversation';
-}
+const peerSelect = {
+  id: true,
+  bannedAt: true,
+  heldAt: true,
+  profile: { select: { displayName: true, lastActive: true, showLastSeen: true } },
+} as const;
 
 const messagingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post(
@@ -51,65 +52,33 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
 
-  fastify.get('/conversations', { preHandler: [fastify.authenticate] }, async (req) => {
-    const currentUserId = req.user.sub;
-    const blockedUserIds = await getBlockedUserIds(currentUserId);
-
-    const messages = await prisma.message.findMany({
-      where: {
-        OR: [{ senderId: currentUserId }, { recipientId: currentUserId }],
-      },
-      include: {
-        sender: {
-          include: { profile: true },
+  // One row per person, newest first; blocked/banned/held peers excluded.
+  // Next page: pass the last row's lastMessageAt + lastMessageId as before/beforeId.
+  fastify.get<{ Querystring: { limit?: number; before?: string; beforeId?: string } }>(
+    '/conversations',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+            before: { type: 'string', format: 'date-time' },
+            beforeId: { type: 'string', minLength: 1, maxLength: 36 },
+          },
+          dependencies: { before: ['beforeId'], beforeId: ['before'] },
         },
-        recipient: {
-          include: { profile: true },
-        },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 200,
-    });
-
-    const unreadPeerIds = new Set(
-      messages.filter((m) => m.recipientId === currentUserId && !m.readAt).map((m) => m.senderId)
-    );
-
-    const seenPeerIds = new Set<string>();
-    const conversations: Array<{
-      id: string;
-      name: string;
-      initial: string;
-      preview: string;
-      lastMessageAt: string;
-      online: boolean;
-      unread: boolean;
-    }> = [];
-
-    for (const message of messages) {
-      const isMine = message.senderId === currentUserId;
-      const peer = isMine ? message.recipient : message.sender;
-      const peerProfile = peer.profile;
-
-      if (seenPeerIds.has(peer.id) || blockedUserIds.has(peer.id) || peer.bannedAt) continue;
-      seenPeerIds.add(peer.id);
-
-      conversations.push({
-        id: peer.id,
-        name: peerProfile?.displayName ?? peer.email,
-        initial: (peerProfile?.displayName ?? peer.email).slice(0, 1).toUpperCase(),
-        preview: formatPreview(message.type, message.content),
-        lastMessageAt: message.createdAt.toISOString(),
-        online:
-          peerProfile?.lastActive !== null && peerProfile?.lastActive !== undefined
-            ? Date.now() - peerProfile.lastActive.getTime() <= 5 * 60 * 1000
-            : false,
-        unread: unreadPeerIds.has(peer.id),
+    },
+    async (req) => {
+      const { limit = 50, before, beforeId } = req.query;
+      const result = await listConversations(req.user.sub, {
+        limit,
+        cursor: before && beforeId ? { before: new Date(before), beforeId } : undefined,
       });
+      return { ok: true, ...result };
     }
-
-    return { ok: true, conversations };
-  });
+  );
 
   // Newest page first. Older pages: pass the oldest message you have as the cursor
   // (`before` = its createdAt, `beforeId` = its id). `id` breaks createdAt ties so
@@ -183,7 +152,11 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
       io?.to(`user:${peerUserId}`).emit('message:read', { byUserId: currentUserId, messageIds: unreadIds });
     }
 
-    return { ok: true, messages: await toClientMessages(messages), hasMore };
+    // Who the chat is with, so the app never needs names in the URL.
+    const peer = await prisma.user.findUnique({ where: { id: peerUserId }, select: peerSelect });
+    const peerIdentity = publicIdentity(peerUserId, peer && !peer.bannedAt && !peer.heldAt ? peer.profile : null);
+
+    return { ok: true, messages: await toClientMessages(messages), hasMore, peer: peerIdentity };
     }
   );
 
@@ -193,7 +166,7 @@ const messagingRoutes: FastifyPluginAsync = async (fastify) => {
     '/messages',
     {
       preHandler: [fastify.authenticate],
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      // Per-user DM budget (shared with socket sends) is enforced in sendDirectMessage.
       schema: {
         body: {
           type: 'object',

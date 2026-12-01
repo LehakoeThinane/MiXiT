@@ -8,6 +8,8 @@ export type ConversationSummary = {
   lastMessageAt: string;
   online: boolean;
   unread: boolean;
+  unreadCount?: number;
+  lastMessageId?: string;
 };
 
 export type ThreadMessage = {
@@ -24,23 +26,33 @@ export type ThreadMessage = {
 type ConversationsResponse = {
   ok: boolean;
   conversations: ConversationSummary[];
+  hasMore?: boolean;
 };
 
 type ThreadResponse = {
   ok: boolean;
   messages: ThreadMessage[];
   hasMore: boolean;
+  peer?: PeerIdentity;
 };
 
-export type ThreadPage = { messages: ThreadMessage[]; hasMore: boolean };
+/** Public identity of the person a chat is with (never email/phone). */
+export type PeerIdentity = { id: string; displayName: string; initial: string; online: boolean };
+
+export type ThreadPage = { messages: ThreadMessage[]; hasMore: boolean; peer: PeerIdentity | null };
 
 type SendMessageResponse = {
   ok: boolean;
   message: ThreadMessage;
 };
 
+/**
+ * The chat list (newest first). Fetches the server's maximum page of 100 people,
+ * which covers almost everyone; a "load more" for longer lists is a follow-up
+ * (the API already supports it via before/beforeId).
+ */
 export async function getConversations() {
-  const response = await apiRequest<ConversationsResponse>('/messaging/conversations', { auth: true });
+  const response = await apiRequest<ConversationsResponse>('/messaging/conversations?limit=100', { auth: true });
   return response.conversations;
 }
 
@@ -53,7 +65,7 @@ export async function getThreadPage(peerUserId: string, olderThan?: Pick<ThreadM
     ? `?before=${encodeURIComponent(olderThan.createdAt)}&beforeId=${encodeURIComponent(olderThan.id)}`
     : '';
   const response = await apiRequest<ThreadResponse>(`/messaging/thread/${peerUserId}${query}`, { auth: true });
-  return { messages: response.messages, hasMore: response.hasMore ?? false };
+  return { messages: response.messages, hasMore: response.hasMore ?? false, peer: response.peer ?? null };
 }
 
 /** Chronological order with a deterministic tiebreaker — matches the server. */

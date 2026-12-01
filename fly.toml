@@ -1,22 +1,48 @@
-# fly.toml app configuration file generated for mixit on 2026-06-10T20:19:13Z
-#
-# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
-#
+# Production API on Fly.io (owner decision: Fly `jnb`, 1 always-on instance).
+# Deploy from the repo root: `fly deploy` (builds ./Dockerfile, which copies backend/).
+# Secrets (DATABASE_URL, DIRECT_URL, JWT_SECRET, …) are set with `fly secrets set`,
+# never in this file. See README "Production deploy (Fly.io)".
 
 app = 'mixit'
 primary_region = 'jnb'
 
 [build]
+  dockerfile = 'Dockerfile'
+
+[deploy]
+  # Runs once per deploy in a temporary machine, before new machines start.
+  # Prisma uses `directUrl = env("DIRECT_URL")` (non-pooled) for migrations.
+  release_command = 'pnpm exec prisma migrate deploy'
+  strategy = 'rolling'
+
+[env]
+  NODE_ENV = 'production'
+  HOST = '0.0.0.0'
+  PORT = '8080'
+  # Fly's proxy sets this to the real client IP; rate limits and session IPs use it.
+  CLIENT_IP_HEADER = 'fly-client-ip'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  # Always on: reviewers must never hit a cold start, and event reminders run in-process.
+  auto_stop_machines = 'off'
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = 'connections'
+    soft_limit = 500
+    hard_limit = 800
+
+  [[http_service.checks]]
+    method = 'GET'
+    path = '/health'
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '20s'
 
 [[vm]]
-  memory = '256mb'
+  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
-  memory_mb = 1024
