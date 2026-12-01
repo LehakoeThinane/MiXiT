@@ -310,9 +310,11 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         const { signedUrl, publicUrl } = await createSignedUploadUrl(req.user.sub, filename);
         return { ok: true, signedUrl, publicUrl };
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to prepare photo upload';
+        // Storage errors can include bucket names and URLs: log them, don't send them.
         req.log.error({ err: error }, 'Photo upload route failed');
-        return reply.code(500).send({ ok: false, message });
+        return reply
+          .code(503)
+          .send({ ok: false, code: 'media_unavailable', message: "Couldn't prepare the photo upload. Please try again." });
       }
     }
   );
@@ -327,7 +329,9 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         return { ok: true, signedUrl, publicUrl };
       } catch (error) {
         req.log.error({ err: error }, 'Voice intro upload route failed');
-        return reply.code(500).send({ ok: false, message: 'Failed to prepare voice intro upload' });
+        return reply
+          .code(503)
+          .send({ ok: false, code: 'media_unavailable', message: "Couldn't prepare the voice intro upload. Please try again." });
       }
     }
   );
