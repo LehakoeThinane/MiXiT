@@ -3,6 +3,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { prisma } from '../db/prisma.js';
+import { BUDGETS } from '../rate-limit/user-budget.js';
 import {
   authHeader,
   createTestUser,
@@ -10,7 +11,13 @@ import {
   eventually,
   startListeningApp,
   type TestUser,
+  waitForFreshWindow,
 } from '../../test/integration.js';
+
+// Limit tests must not straddle a budget-window boundary (see waitForFreshWindow).
+const DM_TEST_NEEDS_MS = 15_000;
+const TYPING_TEST_NEEDS_MS = 3_000;
+const LIMIT_TEST_TIMEOUT_MS = 40_000;
 
 let app: FastifyInstance;
 let url: string;
@@ -63,6 +70,7 @@ describe('socket message:send', () => {
   });
 
   it('rejects sends beyond 60 per minute with message:error', async () => {
+    await waitForFreshWindow(BUDGETS.directMessages.windowMs, DM_TEST_NEEDS_MS);
     const socket = await openSocket(alice);
     const delivered = record(socket, 'message:delivered');
     const errors = record(socket, 'message:error') as { message: string }[];
@@ -74,9 +82,10 @@ describe('socket message:send', () => {
     expect(errors).toHaveLength(10);
     expect(errors[0].message).toMatch(/too quickly/);
     expect(await storedFromAlice()).toBe(60);
-  });
+  }, LIMIT_TEST_TIMEOUT_MS);
 
   it('shares one budget between REST and socket sends', async () => {
+    await waitForFreshWindow(BUDGETS.directMessages.windowMs, DM_TEST_NEEDS_MS);
     const restStatuses: number[] = [];
     for (let i = 0; i < 40; i++) {
       const res = await app.inject({
@@ -104,7 +113,7 @@ describe('socket message:send', () => {
     });
     expect(extra.statusCode).toBe(429);
     expect(await storedFromAlice()).toBe(60);
-  });
+  }, LIMIT_TEST_TIMEOUT_MS);
 
   it('ignores malformed payloads and keeps working', async () => {
     const socket = await openSocket(alice);
@@ -151,6 +160,7 @@ describe('socket typing events', () => {
   });
 
   it('throttles typing floods', async () => {
+    await waitForFreshWindow(BUDGETS.typing.windowMs, TYPING_TEST_NEEDS_MS);
     const [aliceSocket, bobSocket] = await Promise.all([openSocket(alice), openSocket(bob)]);
     const typing = record(bobSocket, 'typing:start');
     for (let i = 0; i < 100; i++) aliceSocket.emit('typing:start', { recipientId: bob.id });
