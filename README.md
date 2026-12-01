@@ -99,24 +99,24 @@ backend/src
 | Payments | GET | `/payments/me` | My purchases |
 | Payments | DELETE | `/payments/me/:purchaseId` | Cancel purchase |
 
-## Render One-Click Deploy
+## Production deploy (Fly.io)
 
-This repo includes a Blueprint file at [`render.yaml`](./render.yaml) that creates:
+The API runs on Fly.io in `jnb` (Johannesburg) as app `mixit`, one always-on machine
+(`min_machines_running = 1`, auto-stop off). Config: [`fly.toml`](./fly.toml); image:
+the root [`Dockerfile`](./Dockerfile) (copies `backend/`).
 
-- `mixit-api` (Node web service from `backend/`)
-- `mixit-db` (Postgres)
-- `mixit-redis` (Render Key Value)
+```bash
+fly deploy                 # from the repo root
+fly status                 # 1 machine running in jnb
+fly logs
+curl -sS https://mixit.fly.dev/health
+```
 
-### Deploy steps
-
-1. Push code to GitHub.
-2. In Render: **New +** -> **Blueprint**.
-3. Select this repo and keep `render.yaml`.
-4. Render provisions infra and deploys.
-5. Use the generated API URL in mobile builds as:
-   - `EXPO_PUBLIC_API_URL=https://<your-api>.onrender.com`
-
-`preDeployCommand` runs `prisma migrate deploy` automatically on each deployment.
+- Migrations run as the Fly `release_command` (`prisma migrate deploy`) before new
+  machines start. Prisma uses `DIRECT_URL` (non-pooled) for migrations.
+- Secrets are set with `fly secrets set KEY=value …` (see `backend/.env.example`),
+  never committed.
+- Mobile builds use `EXPO_PUBLIC_API_URL=https://mixit.fly.dev` (`eas.json`).
 
 ## Store Release Setup (App Store + Google Play)
 
@@ -181,12 +181,12 @@ rating questionnaires (user interaction, dating → expect 18+), and iPhone/Andr
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `CI` (`.github/workflows/ci.yml`) | Push / PR to `main` or `dev` | **App:** Expo SDK version check, config validation, typecheck, lint. **Backend:** unit tests, migrations on a fresh Postgres, schema-vs-migrations drift check, build. **Docker:** builds the production image Railway deploys. |
+| `CI` (`.github/workflows/ci.yml`) | Push / PR to `main` or `dev` | **App:** Expo SDK version check, config validation, typecheck, lint. **Backend:** unit tests, migrations on a fresh Postgres, schema-vs-migrations drift check, build. **Docker:** builds the production image Fly deploys. |
 | `EAS Build` (`.github/workflows/eas-build.yml`) | Manual (Actions tab) or tag `v*` | Builds iOS/Android on EAS (`preview`/`production`/`development`), optionally auto-submits production builds to TestFlight / Play internal testing. Needs the `EXPO_TOKEN` repo secret. |
 
-**Backend deploys** are handled by Railway's GitHub integration (`backend/railway.toml`):
-it builds `backend/Dockerfile`, runs `prisma migrate deploy` before each release and
-health-checks `/health`. Point the Railway service at `main` so only reviewed code ships;
-work happens on `dev` and is merged to `main` via pull request once CI is green.
+**Backend deploys** are done with `fly deploy` from `main` (see "Production deploy").
+It builds the root `Dockerfile`, runs `prisma migrate deploy` as the release command and
+health-checks `/health`. Work happens on branches and is merged to `main` via pull
+request once CI is green.
 
 **Release flow:** `dev` → PR → `main` (backend deploys) → tag `vX.Y.Z` → EAS production build.
