@@ -24,7 +24,7 @@ import { redis } from './shared/cache/redis.js';
 import { prisma } from './shared/db/prisma.js';
 import { requestIdMiddleware } from './shared/middleware/request-id.js';
 import { isUserBanned } from './shared/moderation/actions.js';
-import { initSocketServer, closeSocketServer } from './shared/realtime/socket.js';
+import { closeSocketServer, disconnectAllSockets, initSocketServer } from './shared/realtime/socket.js';
 
 export function buildApp() {
   const app = Fastify({
@@ -113,6 +113,12 @@ export function buildApp() {
   app.register(invitePageRoutes, { prefix: '/i' });
   app.register(async (instance) => {
     await initSocketServer(instance);
+  });
+
+  // Before the HTTP server closes: drop socket clients so open WebSockets don't
+  // hold server.close() open (graceful shutdown, brief 1.10).
+  app.addHook('preClose', async () => {
+    disconnectAllSockets();
   });
 
   app.addHook('onClose', async () => {
