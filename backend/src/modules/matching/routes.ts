@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { env } from '../../shared/config/env.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { describeDistance } from '../../shared/location/privacy.js';
-import { visibleUserFilter } from '../../shared/moderation/actions.js';
+import { canSeeDemoContent, visibleUserFilterFor } from '../../shared/moderation/actions.js';
 import { getBlockedUserIds, isBlockedPair } from '../../shared/moderation/blocks.js';
 import { sendPushNotification } from '../../shared/push/expo-push.js';
 
@@ -172,6 +172,10 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
     { preHandler: [fastify.authenticate], config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req) => {
       const currentUserId = req.user.sub;
+      const visibleUsers = visibleUserFilterFor(req.user);
+      // The review account isn't launch-gated: App Review may be anywhere and may
+      // edit the profile city during review; Discover must still show content.
+      const isReviewer = canSeeDemoContent(req.user);
 
       // Fetch the current user's profile for scoring context
       const myProfile = await prisma.profile.findUnique({
@@ -183,7 +187,9 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Launch-area gating (off unless LAUNCH_CITIES is set on the server).
       const inLaunchArea = (city: string | null | undefined) =>
-        env.launchCities.length === 0 || Boolean(city && env.launchCities.includes(city.trim().toLowerCase()));
+        isReviewer ||
+        env.launchCities.length === 0 ||
+        Boolean(city && env.launchCities.includes(city.trim().toLowerCase()));
       if (!inLaunchArea(myProfile?.city)) {
         return {
           ok: true,
@@ -231,7 +237,7 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
           where: {
             userId: { notIn: Array.from(excludedUserIds) },
             completedAt: { not: null },
-            user: visibleUserFilter,
+            user: visibleUsers,
           },
           orderBy: { updatedAt: 'desc' },
           take: 40,
@@ -243,7 +249,7 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
               where: {
                 userId: { in: Array.from(new Set(activePerks.map((p) => p.userId))) },
                 completedAt: { not: null },
-                user: visibleUserFilter,
+                user: visibleUsers,
               },
               orderBy: { lastActive: 'desc' },
               take: 40,
@@ -314,7 +320,7 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const targetUser = await prisma.user.findFirst({
-      where: { id: toUserId, ...visibleUserFilter },
+      where: { id: toUserId, ...visibleUserFilterFor(req.user) },
       select: { id: true },
     });
     if (!targetUser) {
@@ -430,7 +436,7 @@ const matchingRoutes: FastifyPluginAsync = async (fastify) => {
         where: {
           toUserId: currentUserId,
           fromUserId: { notIn: Array.from(blockedUserIds) },
-          fromUser: visibleUserFilter,
+          fromUser: visibleUserFilterFor(req.user),
         },
         include: {
           fromUser: {

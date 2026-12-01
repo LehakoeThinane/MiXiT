@@ -43,9 +43,20 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.addHook('preHandler', requireAdmin);
 
   // ---- Report queue (oldest first, underage reports on top) ----
-  fastify.get<{ Querystring: { status?: string; limit?: string } }>('/reports', async (req) => {
+  const reportsQuery = {
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', minLength: 1, maxLength: 32 },
+          limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+        },
+      },
+    },
+  };
+  fastify.get<{ Querystring: { status?: string; limit?: number } }>('/reports', reportsQuery, async (req) => {
     const status = req.query.status ?? 'open';
-    const limit = Math.min(Math.max(Number(req.query.limit ?? 50), 1), 200);
+    const limit = req.query.limit ?? 50;
     const reports = await prisma.report.findMany({
       where: { status },
       orderBy: { createdAt: 'asc' },
@@ -83,7 +94,10 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   // ---- Find a user by email (to get their id for the actions below) ----
-  fastify.get<{ Querystring: { email?: string } }>('/users', async (req, reply) => {
+  const emailQuery = {
+    schema: { querystring: { type: 'object', properties: { email: { type: 'string', maxLength: 320 } } } },
+  };
+  fastify.get<{ Querystring: { email?: string } }>('/users', emailQuery, async (req, reply) => {
     const email = req.query.email?.trim().toLowerCase();
     if (!email) return reply.code(400).send({ ok: false, message: 'Pass ?email=' });
     const user = await prisma.user.findFirst({

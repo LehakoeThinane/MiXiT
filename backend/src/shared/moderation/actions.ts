@@ -96,5 +96,32 @@ export async function applyAutoHold(reportedId: string, reason: string): Promise
   return true;
 }
 
-/** Prisma filter for users whose content may be shown to others. */
-export const visibleUserFilter = { bannedAt: null, heldAt: null } as const;
+/**
+ * Prisma filter for users whose content may be shown to others. Excludes banned and
+ * held users, and App Review demo users (`isDemo`), which only the review account
+ * may see (use `visibleUserFilterFor` where the viewer is known).
+ */
+export const visibleUserFilter = { bannedAt: null, heldAt: null, isDemo: false } as const;
+
+/** True when `email` is the App Store / Play review account (REVIEW_ACCOUNT_EMAIL). */
+export function isReviewAccountEmail(email: string | null | undefined): boolean {
+  return Boolean(env.reviewAccountEmail && email && email.trim().toLowerCase() === env.reviewAccountEmail);
+}
+
+/** Whether this viewer may see demo users, rooms and their content (review account only). */
+export function canSeeDemoContent(viewer: { email?: string | null } | null | undefined): boolean {
+  return isReviewAccountEmail(viewer?.email);
+}
+
+/**
+ * Like `visibleUserFilter`, but the review account also sees demo users.
+ * Real users never see demo users or their content.
+ */
+export function visibleUserFilterFor(viewer: { email?: string | null } | null | undefined) {
+  return canSeeDemoContent(viewer) ? ({ bannedAt: null, heldAt: null } as const) : visibleUserFilter;
+}
+
+/** Prisma filter for rooms a viewer may see: demo rooms are for the review account only. */
+export function visibleRoomFilterFor(viewer: { email?: string | null } | null | undefined) {
+  return canSeeDemoContent(viewer) ? {} : ({ isDemo: false } as const);
+}
