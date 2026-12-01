@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import { prisma } from '../../shared/db/prisma.js';
 import { getProfileCache, invalidateProfileCache, setProfileCache } from '../../shared/cache/profile-cache.js';
-import { visibleUserFilter } from '../../shared/moderation/actions.js';
+import { visibleUserFilterFor } from '../../shared/moderation/actions.js';
 import { isBlockedPair } from '../../shared/moderation/blocks.js';
 import { snapCoordinate } from '../../shared/location/privacy.js';
 import { isOnline } from '../../shared/users/public-identity.js';
@@ -220,7 +220,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(404).send({ ok: false, message: 'Profile not found' });
       }
       const profile = await prisma.profile.findFirst({
-        where: { userId, user: userId === req.user.sub ? undefined : visibleUserFilter },
+        where: { userId, user: userId === req.user.sub ? undefined : visibleUserFilterFor(req.user) },
         select: {
           userId: true,
           displayName: true,

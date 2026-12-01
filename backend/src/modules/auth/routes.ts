@@ -305,7 +305,9 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           },
         },
       },
-      config: { rateLimit: { max: 5, timeWindow: '15 minutes' } },
+      // App Review teams often share egress IPs and retry; 5 per 15 min could lock
+      // them out mid-review. The password is ≥ 16 chars, so 30 tries can't brute it.
+      config: { rateLimit: { max: 30, timeWindow: '15 minutes' } },
     },
     async (req, reply) => {
       if (!env.reviewAccountEmail || !env.reviewAccountPassword) {
@@ -319,11 +321,18 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(401).send({ ok: false, message: 'Incorrect email or password' });
       }
 
-      const user = await prisma.user.upsert({
-        where: { email: env.reviewAccountEmail },
-        update: {},
-        create: { email: env.reviewAccountEmail, termsAcceptedAt: new Date() },
-      });
+      // Two first-ever sign-ins at once (double tap) both try to create the user;
+      // the loser hits the unique email constraint, so read the winner's row.
+      const user = await prisma.user
+        .upsert({
+          where: { email: env.reviewAccountEmail },
+          update: {},
+          create: { email: env.reviewAccountEmail, termsAcceptedAt: new Date() },
+        })
+        .catch(async (error: unknown) => {
+          if ((error as { code?: string })?.code !== 'P2002') throw error;
+          return prisma.user.findUniqueOrThrow({ where: { email: env.reviewAccountEmail } });
+        });
       if (user.bannedAt) return reply.code(403).send({ ok: false, message: 'Account suspended' });
 
       logger.info('Review account signed in', { userId: user.id });
