@@ -126,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Same Dockerfile Railway deploys (backend/railway.toml) — catches broken
+      # Same Dockerfile and context Fly deploys (fly.toml) — catches broken
       # production builds before they reach the host.
       - name: Build production image
-        run: docker build -f backend/Dockerfile -t mixit-api:ci backend
+        run: docker build -f Dockerfile -t mixit-api:ci .
