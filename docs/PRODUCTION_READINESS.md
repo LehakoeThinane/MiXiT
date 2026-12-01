@@ -51,8 +51,8 @@ Session fixes written before the brief are in the working tree, **uncommitted**.
 | 1.6 Token storage | ✅ | | **Storage:** on iOS/Android the session (tokens and user) is in the Keychain/Keystore via `expo-secure-store` (`lib/secure-storage.ts`). Sessions saved by older versions are moved out of AsyncStorage on first read. Web keeps AsyncStorage (mobile-only launch, §11 Q4). **TTLs:** `JWT_ACCESS_TTL` (default `15m`) and `JWT_REFRESH_TTL` (default `30d`) are now read and validated (bad values fail boot); refresh-session expiry follows them; `expiresIn` is real and also returned by `/auth/refresh`. **Found and fixed while shortening the TTL:** (a) concurrent 401s each refreshed with the same token, triggering reuse detection, which **logged the user out**; refresh is now single-flight. (b) The socket sent a fixed token, so reconnects after expiry were rejected and never retried; it now sends the current token and refreshes once on "Unauthorized". The socket is also no longer torn down on every token refresh. (c) Tokens had no `jti`, so **two sign-ins or refreshes in the same second produced identical refresh tokens and the second failed with a 500** (unique hash). App test setup added: `jest-expo`, `pnpm test`, in CI. Tests: 12 app tests and 3 backend integration tests (all fail on the old code except one sequential-refresh sanity check), plus 9 unit tests for duration parsing. Checked in the web build with an expired token: one refresh `POST`, one rotation, no reuse revocation, still signed in. |
 | 1.7 Held users DM | ✅ | | In `sendDirectMessage` (one path for REST and socket): a held sender gets 403 "Your account is under review…", and DMs to a held recipient get 404 "Recipient not found", the same as a banned user (§11 Q6: reject). Held users are also hidden from other people's chat lists and the chat header shows "MiXiT user", consistent with how Discover, profiles and rooms already hide them. 6 integration tests (REST and socket for both directions, hidden while held, works again after release, and the end-to-end "underage" report → auto-hold → can't DM), all failing on the old code. |
 | 1.8 Conversation list | ✅ | | `shared/messaging/conversations.ts`: one SQL query finds the latest message per peer (`DISTINCT ON`), returns per-peer `unreadCount`, and excludes blocked (both ways), banned and held peers **in SQL**. Paginated (`limit` up to 100, cursor `before` + `beforeId`, `hasMore`), with input validation. **Chose a query over a `Conversation` table:** it uses the existing indexes (sender and recipient indexes combined, the unread index, block and user primary keys; 0.7 ms in the query plan), needs no backfill or extra writes on every send, and is easy to revert. Revisit under 4.2 if a single user's message volume gets very large. **Bug found:** a raw-SQL timestamp cursor was compared in the DB session's time zone (`Africa/Johannesburg` locally, 2 h off); it's now passed as a UTC timestamp. App requests 100 per page; a "load more" for longer lists is a Phase 5 follow-up. 8 integration tests (the brief's case: 30 chats, one with 500 recent messages; order; unread flags and counts; paging; exclusions; 400s), all failing on the old code. |
-| 1.9 Validation / 500s | ⬜ | | |
-| 1.10 Graceful shutdown | ⬜ | | |
+| 1.9 Validation / 500s | 🟡 | #34 | Params schema for every route (onRoute hook; `…Id` = UUID), global `{ ok:false, code, message }` error handler (P2025 → 404, P2002 → 409), missing query schemas, no storage error text sent to clients. Fuzz test over all routes: no 500s (found a voice-intro 500). Awaiting merge. |
+| 1.10 Graceful shutdown | 🟡 | #33 | SIGTERM/SIGINT → stop reminders, `app.close()`, flush Sentry, exit; forced exit at 10 s; `kill_signal`/`kill_timeout` in `fly.toml`. **Bug found:** `app.close()` hung forever with any WebSocket open. Awaiting merge. |
 | 1.11 CORS | ⬜ | | |
 
 ## Owner decisions (§11)
@@ -67,4 +67,16 @@ Session fixes written before the brief are in the working tree, **uncommitted**.
 
 ## Phases 2–8
 
-Not started. Phase 2 now targets Fly.io `jnb` with 1 instance plus Redis.
+iOS 1.0 launch sprint (Dec 2026):
+
+| Item | Status | PR | Notes |
+|---|---|---|---|
+| Phase 2 single host (Fly `jnb`), always-on, release-step migrations, Render/Railway removed | ✅ | #29 | Deploy pending owner Fly login and Supabase secrets. Redis: optional for launch (in-memory fallback with 1 machine). |
+| App Review demo content, visible to the review account only | 🟡 | #30 | `isDemo` users/rooms, `pnpm run db:seed-review [--remove]`. |
+| App points at Fly; `expo-updates` with channels (rollback) | 🟡 | #31 | Sentry DSN, `ascAppId` and `appleTeamId` still to add. |
+| iOS purchases hidden (Path B) | 🟡 | #32 | `EXPO_PUBLIC_IOS_PURCHASES_ENABLED=false`; IAP in 1.1. |
+| Flaky socket rate-limit tests | 🟡 | #35 | Window-boundary race in the tests only. |
+| `dev` synced with `main` | 🟡 | #36 | Fast-forward. |
+| Release runbook, walkthrough checklist | 🟡 | this PR | `docs/ios-release-steps.md`, `docs/ios-1.0-walkthrough.md`. |
+
+Phases 3–8 otherwise not started.
