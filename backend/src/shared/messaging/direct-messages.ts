@@ -1,6 +1,7 @@
 import type { Message } from '@prisma/client';
 
 import { prisma } from '../db/prisma.js';
+import { canSeeDemoContent } from '../moderation/actions.js';
 import { isBlockedPair } from '../moderation/blocks.js';
 import { checkText, FILTERED_MESSAGE } from '../moderation/content-filter.js';
 import { sendPushNotification } from '../push/expo-push.js';
@@ -85,14 +86,15 @@ export async function sendDirectMessage(
   }
 
   const [sender, recipient] = await Promise.all([
-    prisma.user.findUnique({ where: { id: senderId }, select: { heldAt: true } }),
-    prisma.user.findUnique({ where: { id: recipientId }, select: { id: true, bannedAt: true, heldAt: true } }),
+    prisma.user.findUnique({ where: { id: senderId }, select: { heldAt: true, email: true } }),
+    prisma.user.findUnique({ where: { id: recipientId }, select: { id: true, bannedAt: true, heldAt: true, isDemo: true } }),
   ]);
   // Held accounts (e.g. reported as underage) are under review: they can't send
   // DMs, and DMs to them are rejected exactly like DMs to a banned account
   // (owner decision, readiness brief §11 Q6) — matching the room-posting rule.
   if (sender?.heldAt) return { ok: false, status: 403, message: HELD_SENDER_MESSAGE };
-  if (!recipient || recipient.bannedAt || recipient.heldAt) {
+  // App Review demo users exist only for the review account; to anyone else they don't exist.
+  if (!recipient || recipient.bannedAt || recipient.heldAt || (recipient.isDemo && !canSeeDemoContent(sender))) {
     return { ok: false, status: 404, message: 'Recipient not found' };
   }
   if (await isBlockedPair(senderId, recipientId)) {

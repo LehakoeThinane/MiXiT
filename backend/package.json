@@ -14,6 +14,7 @@
     "prisma:studio": "prisma studio",
     "test": "vitest run",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed-review": "tsx prisma/seed-review.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
