@@ -31,6 +31,13 @@ module.exports = {
     scheme: 'mixit',
     userInterfaceStyle: 'automatic',
     newArchEnabled: true,
+    // Over-the-air updates (expo-updates): an update only reaches builds with the
+    // same app version, so a JS rollback can never land on an incompatible binary.
+    // Publish/rollback: `eas update --channel production` / `eas update:rollback`.
+    runtimeVersion: { policy: 'appVersion' },
+    updates: {
+      url: 'https://u.expo.dev/8d5afaed-69a1-4b2d-a670-3eca6208baaa',
+    },
     ios: {
       // iPhone-only: the layouts aren't designed for iPad, and supporting it makes
       // App Review test on iPad and requires iPad screenshots.
