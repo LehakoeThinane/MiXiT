@@ -18,6 +18,9 @@ afterAll(async () => {
   await app.close();
 });
 
+// Must match the /auth/review rateLimit max in modules/auth/routes.ts.
+const REVIEW_SIGN_IN_LIMIT = 30;
+
 const reviewSignIn = (headers: Record<string, string>) =>
   app.inject({ method: 'POST', url: '/auth/review', headers, payload: { email: 'x@int.mixit.test', password: 'wrong' } });
 
@@ -29,8 +32,8 @@ async function statuses(count: number, send: () => Promise<{ statusCode: number 
 }
 
 describe('rate limits behind the proxy', () => {
-  it('gives each client IP its own bucket (5 review sign-ins per 15 min)', async () => {
-    const fromA = await statuses(5, () => reviewSignIn({ 'fly-client-ip': '203.0.113.10' }));
+  it(`gives each client IP its own bucket (${REVIEW_SIGN_IN_LIMIT} review sign-ins per 15 min)`, async () => {
+    const fromA = await statuses(REVIEW_SIGN_IN_LIMIT, () => reviewSignIn({ 'fly-client-ip': '203.0.113.10' }));
     expect(fromA.every((s) => s !== 429)).toBe(true);
     const limited = await reviewSignIn({ 'fly-client-ip': '203.0.113.10' });
     expect(limited.statusCode).toBe(429);
@@ -41,10 +44,10 @@ describe('rate limits behind the proxy', () => {
   });
 
   it('ignores client-supplied X-Forwarded-For entries (no limit evasion by rotating them)', async () => {
-    const codes = await statuses(6, () =>
+    const codes = await statuses(REVIEW_SIGN_IN_LIMIT + 1, () =>
       reviewSignIn({ 'fly-client-ip': '203.0.113.20', 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 250)}` })
     );
-    expect(codes[5]).toBe(429);
+    expect(codes[REVIEW_SIGN_IN_LIMIT]).toBe(429);
   });
 
   it('keys authenticated requests by user, so users behind one IP get separate buckets', async () => {

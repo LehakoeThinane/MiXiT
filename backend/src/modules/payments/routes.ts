@@ -479,11 +479,14 @@ const paymentRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   // ---- Browser return points — hand back off to the app via deep link ----
-  fastify.get<{ Querystring: { ref?: string } }>('/return', async (req, reply) => {
+  const refQuery = {
+    schema: { querystring: { type: 'object', properties: { ref: { type: 'string', maxLength: 128 } } } },
+  };
+  fastify.get<{ Querystring: { ref?: string } }>('/return', refQuery, async (req, reply) => {
     return reply.redirect(`mixit://payments/return?ref=${encodeURIComponent(req.query.ref ?? '')}`);
   });
 
-  fastify.get<{ Querystring: { ref?: string } }>('/cancel', async (req, reply) => {
+  fastify.get<{ Querystring: { ref?: string } }>('/cancel', refQuery, async (req, reply) => {
     const ref = req.query.ref;
     if (ref) {
       await prisma.userPurchase.updateMany({
