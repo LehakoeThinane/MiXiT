@@ -21,6 +21,9 @@ export default defineConfig({
       NODE_ENV: 'test',
       REDIS_URL: '',
       LOG_LEVEL: 'silent',
+      CLIENT_IP_HEADER: 'fly-client-ip',
+      REVIEW_ACCOUNT_EMAIL: 'review-ttl@int.mixit.test',
+      REVIEW_ACCOUNT_PASSWORD: 'integration-review-password',
     },
   },
 });
