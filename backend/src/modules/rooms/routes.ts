@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 
 import { prisma } from '../../shared/db/prisma.js';
-import { visibleUserFilter } from '../../shared/moderation/actions.js';
+import { visibleRoomFilterFor, visibleUserFilter, visibleUserFilterFor } from '../../shared/moderation/actions.js';
 import { getBlockedUserIds } from '../../shared/moderation/blocks.js';
 import { checkText, FILTERED_MESSAGE } from '../../shared/moderation/content-filter.js';
 import { getSocketServer } from '../../shared/realtime/socket.js';
@@ -36,6 +36,7 @@ const roomsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/list', { preHandler: [fastify.authenticate] }, async (req) => {
     const currentUserId = req.user.sub;
     const rooms = await prisma.room.findMany({
+      where: visibleRoomFilterFor(req.user),
       include: {
         memberships: {
           select: { userId: true },
@@ -102,6 +103,9 @@ const roomsRoutes: FastifyPluginAsync = async (fastify) => {
     const roomId = req.params.roomId;
     if (!roomId) return reply.code(400).send({ ok: false, message: 'Missing room id' });
 
+    const room = await prisma.room.findFirst({ where: { id: roomId, ...visibleRoomFilterFor(req.user) }, select: { id: true } });
+    if (!room) return reply.code(404).send({ ok: false, message: 'Room not found' });
+
     await prisma.roomMembership.upsert({
       where: { roomId_userId: { roomId, userId: req.user.sub } },
       create: { roomId, userId: req.user.sub },
@@ -150,7 +154,7 @@ const roomsRoutes: FastifyPluginAsync = async (fastify) => {
     const before = req.query.before ? new Date(req.query.before) : undefined;
     const beforeId = req.query.beforeId;
 
-    const room = await prisma.room.findUnique({ where: { id: roomId }, select: { id: true } });
+    const room = await prisma.room.findFirst({ where: { id: roomId, ...visibleRoomFilterFor(req.user) }, select: { id: true } });
     if (!room) return reply.code(404).send({ ok: false, message: 'Room not found' });
 
     const blockedUserIds = await getBlockedUserIds(req.user.sub);
@@ -158,7 +162,7 @@ const roomsRoutes: FastifyPluginAsync = async (fastify) => {
       where: {
         roomId,
         userId: { notIn: Array.from(blockedUserIds) },
-        user: visibleUserFilter,
+        user: visibleUserFilterFor(req.user),
         ...(before && beforeId
           ? { OR: [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: beforeId } }] }
           : before
@@ -217,7 +221,7 @@ const roomsRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(403).send({ ok: false, message: 'Your account is under review. You can post in rooms again once it has been checked.' });
     }
 
-    const room = await prisma.room.findUnique({ where: { id: roomId }, select: { id: true } });
+    const room = await prisma.room.findFirst({ where: { id: roomId, ...visibleRoomFilterFor(req.user) }, select: { id: true } });
     if (!room) return reply.code(404).send({ ok: false, message: 'Room not found' });
 
     const membership = await prisma.roomMembership.findUnique({

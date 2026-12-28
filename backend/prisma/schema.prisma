@@ -21,6 +21,9 @@ model User {
   heldAt         DateTime?        @map("held_at")
   // Hosts (set by admins) can schedule room sessions and meetups.
   isHost         Boolean          @default(false) @map("is_host")
+  // App Review demo user (prisma/seed-review.ts). Only the review account
+  // (REVIEW_ACCOUNT_EMAIL) can see demo users; real users never do.
+  isDemo         Boolean          @default(false) @map("is_demo")
   // Referrals: each user's shareable invite code, who invited them, and when the
   // "both get a Vibe Boost" reward was granted (once per referred user).
   referralCode       String?      @unique @map("referral_code")
@@ -175,6 +178,8 @@ model Room {
   description String?
   city        String?
   emoji       String?
+  // App Review demo room: listed and readable only by the review account.
+  isDemo      Boolean          @default(false) @map("is_demo")
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
   memberships RoomMembership[]

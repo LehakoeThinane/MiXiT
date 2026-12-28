@@ -50,9 +50,11 @@ function formatPreview(type: string, content: string | null) {
 
 export async function listConversations(
   userId: string,
-  options: { limit: number; cursor?: ConversationCursor }
+  options: { limit: number; cursor?: ConversationCursor; includeDemo?: boolean }
 ): Promise<{ conversations: ConversationSummary[]; hasMore: boolean }> {
-  const { limit, cursor } = options;
+  const { limit, cursor, includeDemo = false } = options;
+  // App Review demo users are visible to the review account only.
+  const demoFilter = includeDemo ? Prisma.empty : Prisma.sql`AND p.is_demo = false`;
   // created_at is `timestamp without time zone` holding UTC. Passing a JS Date
   // would arrive as timestamptz and be converted using the DB session's time zone
   // (e.g. Africa/Johannesburg = 2 h off), so send the UTC wall-clock time as text.
@@ -81,6 +83,7 @@ export async function listConversations(
     JOIN users p ON p.id = l.peer_id
     WHERE p.banned_at IS NULL
       AND p.held_at IS NULL
+      ${demoFilter}
       AND NOT EXISTS (
         SELECT 1 FROM blocks b
         WHERE (b.blocker_id = ${userId} AND b.blocked_id = l.peer_id)
