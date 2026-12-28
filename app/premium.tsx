@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LiquidBackdrop } from '@/components/liquid-backdrop';
 import { openLegalPage } from '@/lib/legal';
 import { getMyPurchases, getProducts, startCheckout, type Product, type Purchase } from '@/lib/payments-api';
+import { purchasesEnabled } from '@/lib/purchase-availability';
 import {
   describeSubscriptionPeriod,
   ensurePurchasesUser,
@@ -51,7 +52,14 @@ function statusText(purchase: Purchase) {
   return STATUS_LABEL[purchase.status] ?? purchase.status;
 }
 
+// iOS builds without purchases (EXPO_PUBLIC_IOS_PURCHASES_ENABLED != true) never show
+// this screen, even via a deep link to /premium.
 export default function PremiumScreen() {
+  if (!purchasesEnabled) return <Redirect href="/" />;
+  return <PremiumStore />;
+}
+
+function PremiumStore() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id ?? null);

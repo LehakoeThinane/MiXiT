@@ -5,20 +5,24 @@
   },
   "build": {
     "development": {
+      "channel": "development",
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://mixit-8x14.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://mixit.fly.dev",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "795548595411-smepeeamrvan13bgnjs1p1l5ullo5c5o.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com",
+        "EXPO_PUBLIC_IOS_PURCHASES_ENABLED": "false"
       }
     },
     "preview": {
+      "channel": "preview",
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://mixit-8x14.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://mixit.fly.dev",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "795548595411-smepeeamrvan13bgnjs1p1l5ullo5c5o.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com",
+        "EXPO_PUBLIC_IOS_PURCHASES_ENABLED": "false"
       },
       "android": {
         "buildType": "apk"
@@ -28,11 +32,13 @@
       }
     },
     "production": {
+      "channel": "production",
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://mixit-8x14.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://mixit.fly.dev",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "795548595411-smepeeamrvan13bgnjs1p1l5ullo5c5o.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "795548595411-o517j904khj8sgk7tt7ltq1q22innhkp.apps.googleusercontent.com",
+        "EXPO_PUBLIC_IOS_PURCHASES_ENABLED": "false"
       }
     }
   },

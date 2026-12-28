@@ -46,6 +46,7 @@ import {
   uploadPhotoToStorage,
   upsertMyProfile,
 } from '@/lib/profile-api';
+import { purchasesEnabled } from '@/lib/purchase-availability';
 import { resetPurchasesUser } from '@/lib/purchases';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -902,10 +903,12 @@ export default function ProfileTabScreen() {
               </View>
             ) : null}
 
-            <Pressable style={styles.premiumCard} onPress={() => router.push('/premium')}>
-              <Text style={styles.premiumCardTitle}>MiXiT Premium</Text>
-              <Text style={styles.premiumCardBody}>Unlimited vibes, priority in Discover, and more.</Text>
-            </Pressable>
+            {purchasesEnabled ? (
+              <Pressable style={styles.premiumCard} onPress={() => router.push('/premium')}>
+                <Text style={styles.premiumCardTitle}>MiXiT Premium</Text>
+                <Text style={styles.premiumCardBody}>Unlimited vibes, priority in Discover, and more.</Text>
+              </Pressable>
+            ) : null}
 
             {isEditingProfile ? (
               <View style={styles.stepBlock}>
